@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agua Clara - Actividad VI</title><style>
+*{box-sizing:border-box}body{font-family:Arial;margin:0;background:#e9f5fc;color:#222}header{background:#176b98;color:white;padding:24px;text-align:center}main{max-width:1000px;margin:20px auto;padding:15px}section{background:white;padding:20px;border-radius:10px;margin-bottom:15px}label{display:block;margin-top:10px}input{width:100%;padding:9px;border:1px solid #aaa;border-radius:4px}button{background:#176b98;color:white;border:0;padding:10px;margin:8px 4px 0 0;border-radius:5px;cursor:pointer}.panel{display:grid;grid-template-columns:1fr 1fr;gap:15px}.tabla{overflow:auto}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}[hidden]{display:none!important}@media(max-width:700px){.panel{grid-template-columns:1fr}button{width:100%}header{padding:15px}}
+</style></head><body><header><h1>Agua Clara</h1><p>Actividad práctica VI - Salas Estiben</p></header><main><section id="acceso"><form id="login"><h2>Iniciar sesión</h2><label>Correo<input id="email" type="email" value="salasestiben@example.com" required></label><label>Contraseña<input id="clave" type="password" required></label><button>Ingresar</button><button type="button" id="registrar">Registrarse</button><p>Para registrarte utiliza un correo real si se requiere confirmación. No publiques tu contraseña.</p></form></section><p id="mensaje" role="status"></p><div id="panel" class="panel" hidden><section><h2>Productos</h2><form id="formulario"><label>ID para actualizar o borrar<input id="id" type="number" min="1"></label><label>Nombre<input id="nombre" required></label><label>Descripción<input id="descripcion" required></label><label>Cantidad<input id="cantidad" type="number" min="0" required></label><label>Precio<input id="precio" type="number" min="0" step="0.01" required></label><button>Insertar</button><button type="button" id="actualizar">Actualizar</button><button type="button" id="borrar">Eliminar</button><button type="reset">Limpiar</button></form></section><section><h2>Inventario</h2><button id="consultar">Consultar</button><div class="tabla"><table><thead><tr><th>ID</th><th>Nombre</th><th>Descripción</th><th>Cantidad</th><th>Precio</th></tr></thead><tbody id="filas"></tbody></table></div><button id="salir">Cerrar sesión</button></section></div></main><script>
+const url='https://hypxybgvxvpwfqflijty.supabase.co';
+const key='sb_publishable_x6A2XiGzM9F2Qlk9xwBUvA_UK3HoJJz';
+const $=id=>document.getElementById(id);
+const tabla='/rest/v1/productos_ecologicos';
+let token, usuario;
+async function pedir(ruta,method='GET',datos){
+ const headers={apikey:key,'Content-Type':'application/json',Prefer:'return=representation'};
+ if(token) headers.Authorization='Bearer '+token;
+ const r=await fetch(url+ruta,{method,headers,body:datos===undefined?undefined:JSON.stringify(datos)});
+ const t=await r.text(); const d=t?JSON.parse(t):null;
+ if(!r.ok) throw Error(d?.message||d?.msg||d?.error_description||'Error '+r.status);return d;
+}
+function aviso(t){$('mensaje').textContent=t;}
+async function ejecutar(fn){try{await fn()}catch(e){aviso(e.message)}}
+$('login').onsubmit=e=>{e.preventDefault();ejecutar(async()=>{const d=await pedir('/auth/v1/token?grant_type=password','POST',{email:$('email').value,password:$('clave').value});token=d.access_token;usuario=d.user.id;$('clave').value='';$('acceso').hidden=true;$('panel').hidden=false;await consultar();});};
+$('registrar').onclick=()=>ejecutar(async()=>{
+ if(!$('login').reportValidity())return;
+ const d=await pedir('/auth/v1/signup','POST',{email:$('email').value,password:$('clave').value});
+ $('clave').value='';
+ aviso('Solicitud de registro enviada. Si se requiere confirmación, revisa tu correo antes de ingresar.');
+});
+function ruta(){return tabla+'?user_id=eq.'+encodeURIComponent(usuario)}
+const campos=['id','nombre','descripcion','cantidad','precio'];
+async function consultar(){const datos=await pedir(ruta()+'&select='+campos.join(',')+'&order=id');$('filas').replaceChildren();for(const producto of datos){const tr=document.createElement('tr');for(const c of campos){const td=document.createElement('td');td.textContent=producto[c];tr.append(td)}tr.onclick=()=>campos.forEach(c=>$(c).value=producto[c]);$('filas').append(tr)}aviso('Registros: '+datos.length)}
+function producto(){return {nombre:$('nombre').value,descripcion:$('descripcion').value,cantidad:Number($('cantidad').value),precio:Number($('precio').value)}}
+function registro(){const id=Number($('id').value);if(!Number.isSafeInteger(id)||id<1)throw Error('Escribe un ID válido');return ruta()+'&id=eq.'+id}
+$('consultar').onclick=()=>ejecutar(consultar);
+$('formulario').onsubmit=e=>{e.preventDefault();ejecutar(async()=>{await pedir(tabla,'POST',{...producto(),user_id:usuario});await consultar();aviso('Producto insertado')})};
+$('actualizar').onclick=()=>ejecutar(async()=>{if(!$('formulario').reportValidity())return;const d=await pedir(registro(),'PATCH',producto());if(!d.length)throw Error('Registro no encontrado o no autorizado');await consultar();aviso('Producto actualizado')});
+$('borrar').onclick=()=>ejecutar(async()=>{const r=registro();if(!confirm('¿Eliminar este producto?'))return;const d=await pedir(r,'DELETE');if(!d.length)throw Error('Registro no encontrado o no autorizado');$('formulario').reset();await consultar();aviso('Producto eliminado')});
+$('salir').onclick=()=>{token=null;usuario=null;$('panel').hidden=true;$('acceso').hidden=false;$('filas').replaceChildren();$('formulario').reset();aviso('Sesión cerrada')};
+</script></body></html>
